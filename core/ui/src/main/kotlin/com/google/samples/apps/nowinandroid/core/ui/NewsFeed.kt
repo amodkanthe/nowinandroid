@@ -16,32 +16,42 @@
 
 package com.google.samples.apps.nowinandroid.core.ui
 
+import android.app.Activity
 import android.content.Context
+import android.content.ContextWrapper
 import android.net.Uri
 import androidx.annotation.ColorInt
 import androidx.browser.customtabs.CustomTabColorSchemeParams
 import androidx.browser.customtabs.CustomTabsIntent
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridScope
 import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
-import androidx.compose.foundation.lazy.staggeredgrid.items
+import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Devices
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.tooling.preview.PreviewParameter
 import androidx.compose.ui.unit.dp
+import com.google.samples.apps.nowinandroid.core.ads.di.LocalAdManager
+import com.google.samples.apps.nowinandroid.core.ads.ui.BannerAd
 import com.google.samples.apps.nowinandroid.core.analytics.LocalAnalyticsHelper
 import com.google.samples.apps.nowinandroid.core.designsystem.theme.NiaTheme
 import com.google.samples.apps.nowinandroid.core.model.data.UserNewsResource
 
 /**
- * An extension on [LazyListScope] defining a feed with news resources.
+ * An extension on [LazyStaggeredGridScope] defining a feed with news resources.
  * Depending on the [feedState], this might emit no items.
  */
 fun LazyStaggeredGridScope.newsFeed(
@@ -54,42 +64,65 @@ fun LazyStaggeredGridScope.newsFeed(
     when (feedState) {
         NewsFeedUiState.Loading -> Unit
         is NewsFeedUiState.Success -> {
-            items(
-                items = feedState.feed,
-                key = { it.id },
-                contentType = { "newsFeedItem" },
-            ) { userNewsResource ->
-                val context = LocalContext.current
-                val analyticsHelper = LocalAnalyticsHelper.current
-                val backgroundColor = MaterialTheme.colorScheme.background.toArgb()
+            feedState.feed.forEachIndexed { index, userNewsResource ->
+                // News resource card
+                item(
+                    key = "news_${userNewsResource.id}",
+                    contentType = "newsFeedItem",
+                ) {
+                    val context = LocalContext.current
+                    val activity = context.findActivity()
+                    val adManager = LocalAdManager.current
+                    val analyticsHelper = LocalAnalyticsHelper.current
+                    val backgroundColor = MaterialTheme.colorScheme.background.toArgb()
 
-                NewsResourceCardExpanded(
-                    userNewsResource = userNewsResource,
-                    isBookmarked = userNewsResource.isSaved,
-                    onClick = {
-                        onExpandedCardClick()
-                        analyticsHelper.logNewsResourceOpened(
-                            newsResourceId = userNewsResource.id,
-                        )
-                        launchCustomChromeTab(context, Uri.parse(userNewsResource.url), backgroundColor)
+                    NewsResourceCardExpanded(
+                        userNewsResource = userNewsResource,
+                        isBookmarked = userNewsResource.isSaved,
+                        onClick = {
+                            onExpandedCardClick()
+                            adManager.loadInterstitial(activity)
+                            adManager.showInterstitial(activity)
+                            analyticsHelper.logNewsResourceOpened(
+                                newsResourceId = userNewsResource.id,
+                            )
+                            launchCustomChromeTab(context, Uri.parse(userNewsResource.url), backgroundColor)
 
-                        onNewsResourceViewed(userNewsResource.id)
-                    },
-                    hasBeenViewed = userNewsResource.hasBeenViewed,
-                    onToggleBookmark = {
-                        onNewsResourcesCheckedChanged(
-                            userNewsResource.id,
-                            !userNewsResource.isSaved,
-                        )
-                    },
-                    onTopicClick = onTopicClick,
-                    modifier = Modifier
-                        .padding(horizontal = 8.dp)
-                        .animateItem(),
-                )
+                            onNewsResourceViewed(userNewsResource.id)
+                        },
+                        hasBeenViewed = userNewsResource.hasBeenViewed,
+                        onToggleBookmark = {
+                            onNewsResourcesCheckedChanged(
+                                userNewsResource.id,
+                                !userNewsResource.isSaved,
+                            )
+                        },
+                        onTopicClick = onTopicClick,
+                        modifier = Modifier
+                            .padding(horizontal = 8.dp)
+                            .animateItem(),
+                    )
+                }
+
+                // Insert banner ad every 5 items (spans full width)
+                if ((index + 1) % 5 == 0 && index < feedState.feed.size - 1) {
+                    item(
+                        key = "banner_ad_$index",
+                        span = StaggeredGridItemSpan.FullLine, // Spans full width
+                        contentType = "bannerAd",
+                    ) {
+                        BannerAd(modifier = Modifier.fillMaxWidth())
+                    }
+                }
             }
         }
     }
+}
+
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
 }
 
 fun launchCustomChromeTab(context: Context, uri: Uri, @ColorInt toolbarColor: Int) {

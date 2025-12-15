@@ -37,9 +37,11 @@ dependencyResolutionManagement {
                 includeGroupByRegex("com\\.android.*")
                 includeGroupByRegex("com\\.google.*")
                 includeGroupByRegex("androidx.*")
+                includeGroupByRegex("org\\.chromium.*")
             }
         }
         mavenCentral()
+        maven { url = uri("https://artifactory.appodeal.com/appodeal") }
     }
 }
 rootProject.name = "nowinandroid"
@@ -89,3 +91,4 @@ check(JavaVersion.current().isCompatibleWith(JavaVersion.VERSION_17)) {
     https://developer.android.com/build/jdks#jdk-config-in-studio
     """.trimIndent()
 }
+include(":core:ads")

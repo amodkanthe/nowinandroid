@@ -29,6 +29,7 @@ import dagger.hilt.android.components.ActivityComponent
 @Module
 @InstallIn(ActivityComponent::class)
 object JankStatsModule {
+
     @Provides
     fun providesOnFrameListener(): OnFrameListener = OnFrameListener { frameData ->
         // Make sure to only log janky frames.
